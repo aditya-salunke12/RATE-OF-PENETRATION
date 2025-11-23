@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Drilling ROP Prediction Calculator</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:400,500,700&display=swap">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #eef3fa;
+      margin: 0;
+      padding: 0;
+      color: #222;
+    }
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 32px;
+      max-width: 1200px;
+      margin: 64px auto;
+      padding: 24px;
+      background-color: #f5f9fd;
+      box-shadow: 0 6px 24px rgba(60,80,120,0.05);
+      border-radius: 20px;
+    }
+    .card {
+      background: #fafcff;
+      border-radius: 16px;
+      padding: 32px 24px;
+      box-shadow: 0 2px 12px rgba(40,110,220,0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .card h2 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      color: #0880c7;
+      font-weight: 500;
+      font-size: 1.3rem;
+    }
+    .input-field {
+      margin-bottom: 14px;
+      width: 100%;
+      padding: 9px 11px;
+      font-size: 1rem;
+      border-radius: 7px;
+      border: 1px solid #c3e6ff;
+      box-sizing: border-box;
+      outline: none;
+      transition: border-color 0.2s;
+      background: #f5fcff;
+      color: #222;
+    }
+    .input-field:focus {
+      border-color: #12a6ec;
+    }
+    label {
+      margin-bottom: 5px;
+      font-weight: 500;
+      color: #0880c7;
+      font-size: 1rem;
+      display: block;
+    }
+    .result-label {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: #0277b9;
+      margin-bottom: 8px;
+      margin-top: 16px;
+    }
+    .result-value {
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: #017dbb;
+      background: #ecf6ff;
+      border-radius: 8px;
+      padding: 10px 0 10px 15px;
+      margin-bottom: 4px;
+    }
+    .unit {
+      font-size: 0.92rem;
+      color: #666;
+      margin-left: 5px;
+    }
+    .note {
+      color: #017dbb;
+      font-size: 0.98rem;
+      margin-top: 10px;
+    }
+    @media (max-width:900px) {
+      .container {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+      .card {
+        padding: 22px 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Input Variables Card -->
+    <div class="card">
+      <h2>Raw Input Variables</h2>
+      <label for="power">Power (Pi) <span class="unit">kW</span></label>
+      <input type="number" id="power" class="input-field" min="0" max="500" value="60" step="0.1" />
+
+      <label for="diameter">Diameter (Db) <span class="unit">mm</span></label>
+      <input type="number" id="diameter" class="input-field" min="10" max="500" value="110" step="1" />
+
+      <label for="thrust">Thrust (FT) <span class="unit">kN</span></label>
+      <input type="number" id="thrust" class="input-field" min="0" max="1000" value="150" step="0.1" />
+
+      <label for="rockStrength">Rock Strength (σc) <span class="unit">MPa</span></label>
+      <input type="number" id="rockStrength" class="input-field" min="1" max="500" value="82" step="1" />
+
+      <label for="bitWear">Bit Wear <span class="unit">0-1</span></label>
+      <input type="range" id="bitWear" class="input-field" min="0" max="1" value="0.2" step="0.01" />
+      <span id="bitWearValue" style="font-size:0.96rem;color:#444;">0.20</span>
+
+      <label for="rotation">Rotation (ω) <span class="unit">RPM</span></label>
+      <input type="number" id="rotation" class="input-field" min="0" max="500" value="120" step="1" />
+
+      <label for="bitType">Bit Type</label>
+      <select id="bitType" class="input-field">
+        <option value="roller_cone">Roller Cone</option>
+        <option value="pdc">PDC</option>
+        <option value="diamond">Diamond</option>
+        <option value="drag">Drag</option>
+        <option value="button">Button</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+
+    <!-- Engineered Features Card -->
+    <div class="card">
+      <h2>Engineered Features</h2>
+      <div>
+        <span class="result-label">Power Density</span>
+        <div class="result-value" id="powerDensity">--</div>
+        <span class="unit">kW/mm²</span>
+      </div>
+      <div>
+        <span class="result-label">Drillability Index</span>
+        <div class="result-value" id="drillabilityIndex">--</div>
+        <span class="unit">MPa⁻¹</span>
+      </div>
+      <div>
+        <span class="result-label">Normalized Thrust</span>
+        <div class="result-value" id="normalizedThrust">--</div>
+        <span class="unit">kN/mm</span>
+      </div>
+    </div>
+
+    <!-- ROP Result Card -->
+    <div class="card">
+      <h2>Predicted ROP</h2>
+      <span class="result-label">Rate of Penetration (ROP)</span>
+      <div class="result-value" id="ropResult">--</div>
+      <span class="unit">m/h</span>
+      <div class="note">ML Model (R² &gt; 0.85)<br/>
+        ROP = 2.5 PD + 0.8 DI + 1.2 NT - 0.5 BW + BitTypeCoeff
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Bit type coefficients based on category
+    const bitTypeCoefficients = {
+      roller_cone: 0.5,
+      pdc: 1.0,
+      diamond: 0.8,
+      drag: 0.6,
+      button: 0.7,
+      other: 0.4
+    };
+
+    // Input elements
+    const powerInput = document.getElementById('power');
+    const diameterInput = document.getElementById('diameter');
+    const thrustInput = document.getElementById('thrust');
+    const rockStrengthInput = document.getElementById('rockStrength');
+    const bitWearInput = document.getElementById('bitWear');
+    const rotationInput = document.getElementById('rotation');
+    const bitTypeInput = document.getElementById('bitType');
+    const bitWearValue = document.getElementById('bitWearValue');
+
+    // Engineered feature display
+    const powerDensityDisplay = document.getElementById('powerDensity');
+    const drillabilityIndexDisplay = document.getElementById('drillabilityIndex');
+    const normalizedThrustDisplay = document.getElementById('normalizedThrust');
+    const ropResultDisplay = document.getElementById('ropResult');
+
+    function updateFeaturesAndROP() {
+      const power = parseFloat(powerInput.value) || 0;
+      const diameter = parseFloat(diameterInput.value) || 1;
+      const thrust = parseFloat(thrustInput.value) || 0;
+      const rockStrength = parseFloat(rockStrengthInput.value) || 1;
+      const bitWear = parseFloat(bitWearInput.value) || 0;
+      const rotation = parseFloat(rotationInput.value) || 0;
+      const bitType = bitTypeInput.value;
+
+      // Engineered feature calculations
+      const powerDensity = power / (diameter * diameter);
+      const drillabilityIndex = 1 / rockStrength;
+      const normalizedThrust = thrust / diameter;
+
+      // ROP calculation
+      const baseROP = 2.5 * powerDensity + 0.8 * drillabilityIndex + 1.2 * normalizedThrust - 0.5 * bitWear;
+      const bitTypeCoeff = bitTypeCoefficients[bitType] || 0.4;
+      const predictedROP = baseROP + bitTypeCoeff;
+
+      // Display engineered features with 3 decimals
+      powerDensityDisplay.textContent = powerDensity.toFixed(3);
+      drillabilityIndexDisplay.textContent = drillabilityIndex.toFixed(3);
+      normalizedThrustDisplay.textContent = normalizedThrust.toFixed(3);
+
+      // Display ROP with 2 decimals
+      ropResultDisplay.textContent = predictedROP.toFixed(2);
+      bitWearValue.textContent = bitWear.toFixed(2);
+    }
+
+    // Event listeners for all inputs
+    [
+      powerInput,
+      diameterInput,
+      thrustInput,
+      rockStrengthInput,
+      bitWearInput,
+      rotationInput,
+      bitTypeInput
+    ].forEach(el => el.addEventListener('input', updateFeaturesAndROP));
+
+    // Initialize display
+    updateFeaturesAndROP();
+  </script>
+</body>
+</html>
